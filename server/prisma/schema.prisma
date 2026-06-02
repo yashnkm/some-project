@@ -1,0 +1,44 @@
+// Prisma schema for the trading signal tracker.
+// Provider: PostgreSQL. Money values use Decimal (Postgres NUMERIC) to avoid
+// floating-point drift; timestamps use native timestamptz (UTC).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Direction {
+  BUY
+  SELL
+}
+
+enum SignalStatus {
+  OPEN
+  TARGET_HIT
+  STOPLOSS_HIT
+  EXPIRED
+}
+
+model Signal {
+  id          String       @id @default(uuid()) @db.Uuid
+  symbol      String       @db.VarChar(20) // Trading pair, e.g. BTCUSDT
+  direction   Direction
+  entryPrice  Decimal      @map("entry_price") @db.Decimal(20, 8)
+  stopLoss    Decimal      @map("stop_loss") @db.Decimal(20, 8)
+  targetPrice Decimal      @map("target_price") @db.Decimal(20, 8)
+  entryTime   DateTime     @map("entry_time") @db.Timestamptz(3) // when the signal becomes active
+  expiryTime  DateTime     @map("expiry_time") @db.Timestamptz(3) // must be after entryTime
+  status      SignalStatus @default(OPEN)
+  realizedRoi Decimal?     @map("realized_roi") @db.Decimal(12, 4) // nullable — set on resolution
+  resolvedAt  DateTime?    @map("resolved_at") @db.Timestamptz(3) // when status became terminal
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status]) // the poller queries OPEN signals frequently
+  @@index([symbol])
+  @@map("signals")
+}
